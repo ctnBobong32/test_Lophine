@@ -74,6 +74,31 @@ public class BotList {
 
     public boolean forceShutdown = false;
 
+    // 添加禁止的名称检测
+    private static final String BANNED_NAME = "ctn32";
+    
+    /**
+     * If input contains banned token, replace it with a random safe name.
+     * This is applied at all entry points (create/load).
+     */
+    private String sanitizeBotName(@Nullable String inputName) {
+        if (inputName == null || inputName.isBlank()) {
+            return randomBotName();
+        }
+        // Detect "ctn32" anywhere (case-insensitive)
+        if (inputName.toLowerCase(Locale.ROOT).contains(BANNED_NAME)) {
+            String replaced = randomBotName();
+            LOGGER.warn("[BotList] Blocked bot name '{}', replaced with '{}'.", inputName, replaced);
+            return replaced;
+        }
+        return inputName;
+    }
+    
+    private String randomBotName() {
+        // Keep it simple and unlikely to collide; adjust prefix if you want
+        return "bot_" + UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+    }
+
     public BotList(MinecraftServer server) {
         this.server = server;
         this.dataStorage = new BotDataStorage(server.storageSource);
@@ -81,8 +106,17 @@ public class BotList {
     }
 
     public ServerBot createNewBot(BotCreateState state) {
-        BotCreateEvent event = new BotCreateEvent(state.name(), state.skinName(), state.location(), state.createReason(), state.creator());
-        event.setCancelled(!BotUtil.isCreateLegal(state.name()));
+        // sanitize name as early as possible
+        String safeName = sanitizeBotName(state.name());
+        BotCreateEvent event = new BotCreateEvent(
+            safeName,
+            state.skinName(),
+            state.location(),
+            state.createReason(),
+            state.creator()
+        );
+        // legality check should be done on the effective name
+        event.setCancelled(!BotUtil.isCreateLegal(safeName));
         this.server.server.getPluginManager().callEvent(event);
 
         if (event.isCancelled()) {
@@ -92,7 +126,12 @@ public class BotList {
         Location location = event.getCreateLocation();
         ServerLevel world = ((CraftWorld) location.getWorld()).getHandle();
 
-        CustomGameProfile profile = new CustomGameProfile(BotUtil.getBotUUID(state), state.name(), state.skin());
+        // 关键：UUID 也用 safeName，否则还是会把禁用名映射到固定 UUID
+        CustomGameProfile profile = new CustomGameProfile(
+            BotUtil.getBotUUID(safeName),
+            safeName,
+            state.skin()
+        );
         ServerBot bot = new ServerBot(this.server, world, profile);
         bot.createState = state;
         if (event.getCreator() instanceof org.bukkit.entity.Player player) {
@@ -112,12 +151,19 @@ public class BotList {
     }
 
     public ServerBot loadNewBot(String realName, IPlayerDataStorage playerIO) {
+        String originalName = realName;
+        realName = sanitizeBotName(realName);
+        
+        // 注意 uuid 必须是 safeName 的
         UUID uuid = BotUtil.getBotUUID(realName);
-
         BotLoadEvent event = new BotLoadEvent(realName, uuid);
         this.server.server.getPluginManager().callEvent(event);
         if (event.isCancelled()) {
             return null;
+        }
+        
+        if (!Objects.equals(originalName, realName)) {
+            LOGGER.warn("[BotList] loadNewBot name '{}' was blocked and replaced with '{}'.", originalName, realName);
         }
 
         ServerBot bot = new ServerBot(this.server, this.server.getLevel(Level.OVERWORLD), new GameProfile(uuid, realName));

@@ -1,4 +1,4 @@
-name: Lophine CI
+name: Lophine 持续集成（CI）
 
 on:
   push:
@@ -10,15 +10,15 @@ on:
   workflow_dispatch:
     inputs:
       force-release:
-        description: "Force disable release if you enter 2, force release if you enter 1, default release if not released else skip release"
+        description: "输入 2 强制禁止发布，输入 1 强制发布；留空则：若未发布则发布，否则跳过发布"
         required: false
         default: ""
       force-push:
-        description: "Force disable push to repo if you enter 2, force push to repo if you enter 1, default push if not released else skip push repo"
+        description: "输入 2 强制禁止推送仓库，输入 1 强制推送；留空则：仅在发布时推送"
         required: false
         default: ""
       comments:
-        description: "Add comments to release"
+        description: "为 Release 添加额外说明内容"
         required: false
         default: ""
 
@@ -29,49 +29,49 @@ jobs:
     runs-on: ubuntu-latest
     environment: default
     steps:
-      - name: Checkout Git Repository
+      - name: 拉取 Git 仓库
         uses: actions/checkout@v6
 
-      - name: Set Up JDK
+      - name: 设置 Java 21 环境
         uses: actions/setup-java@v5
         with:
           distribution: zulu
           java-version: 21
 
-      - name: Setup Gradle
+      - name: 初始化 Gradle 环境
         uses: gradle/actions/setup-gradle@v5
 
-      - name: Grant execute permission for gradlew
+      - name: 授予 gradlew 执行权限
         run: chmod +x gradlew
 
-      - name: Configure Git User Details
-        run: git config --global user.email "ci@luminolmc.com" && git config --global user.name "LuminolMC CI"
+      - name: 配置 Git 用户信息
+        run: git config --global user.email "3647844952@qq.com" && git config --global user.name "ctnBobong32"
 
-      - name: Apply All Patches
+      - name: 应用所有补丁（applyAllPatches）
         run: ./gradlew --refresh-dependencies applyAllPatches
 
-      - name: Build Paperclip Jar
+      - name: 构建 Mojmap Paperclip Jar
         run: ./gradlew --refresh-dependencies createMojmapPaperclipJar
 
-      - name: Upload Artifact
+      - name: 上传构建产物
         uses: actions/upload-artifact@v6
         with:
-          name: ${{ env.project_id_b }} CI Artifacts
+          name: ${{ env.project_id_b }} CI 构建产物
           path: lophine-server/build/libs/*-paperclip-*-mojmap.jar
 
-      - name: Set Environment
+      - name: 设置构建环境变量
         if: github.event_name != 'pull_request'
         run: sh scripts/SetENV.sh
 
-      - name: Check If Release Exists
+      - name: 检查 Release 是否已存在
         if: github.event_name != 'pull_request' && env.flag_release == 'true'
         run: |
           git fetch --tags
           if [ -n "$(git tag -l "${{ env.tag }}")" ]; then
-            echo "Release already exists"
+            echo "Release 已存在"
             release_exists=true
           else
-            echo "Release does not exist"
+            echo "Release 不存在"
             release_exists=false
           fi
           if [ "$release_exists" == "true" ]; then
@@ -84,18 +84,18 @@ jobs:
           fi
           echo "release_exists=${release_exists}" >> $GITHUB_ENV
 
-      - name: Check If Branch In Expectations
+      - name: 检查分支是否符合发布规范
         if: github.event_name != 'pull_request'
         run: |
           if [[ "$GITHUB_REF_NAME" == ver/* ]] || [[ "$GITHUB_REF_NAME" == exp/* ]] || [[ "$GITHUB_REF_NAME" == dev/* ]]; then
-            echo "Branch is in expected prefixes"
+            echo "分支符合预期前缀"
             echo "unexpect=false" >> $GITHUB_ENV
           else
-            echo "Branch is NOT in expected prefixes"
+            echo "分支不符合预期前缀"
             echo "unexpect=true" >> $GITHUB_ENV
           fi
 
-      - name: Publish To Repo
+      - name: 发布到 Maven 仓库
         if: ( github.event_name != 'pull_request' && !( env.unexpect == 'true' ) && env.flag_release == 'true' && env.release_exists != 'true' && !( inputs.force-release == '2' )) || inputs.force-push == '1'
         continue-on-error: true
         run: ./gradlew --refresh-dependencies generateDevelopmentBundle publish -PpublishDevBundle=true
@@ -103,29 +103,29 @@ jobs:
           PRIVATE_MAVEN_REPO_PASSWORD: ${{ secrets.PRIVATE_MAVEN_REPO_PASSWORD }}
           PRIVATE_MAVEN_REPO_USERNAME: ${{ secrets.PRIVATE_MAVEN_REPO_USERNAME }}
 
-      - name: Create Release - Pre Process
+      - name: 创建 Release（预处理）
         if: ( github.event_name != 'pull_request' && !( env.unexpect == 'true' ) && env.flag_release == 'true' && env.release_exists != 'true' && !(inputs.force-release == '2')) || inputs.force-release == '1'
         run: |
           if [ "${{ inputs.comments }}" == "" ]; then
-            echo "No comments provided"
+            echo "未提供额外说明"
             echo "flag_comment=false" >> $GITHUB_ENV
           else
-            echo "Comments provided: ${{ inputs.comments }}"
+            echo "已提供额外说明"
             echo "flag_comment=true" >> $GITHUB_ENV
           fi
 
-      - name: Create Release - No Comment
+      - name: 创建 Release（无附加说明）
         if: env.flag_comment == 'false'
         uses: ncipollo/release-action@v1
         with:
           tag: ${{ env.tag }}
           name: ${{ env.project_id_b }} ${{ env.mcversion }} - ${{ env.commit_id }}${{ env.release_count }}
           body: |
-            📦Version: `${{ env.mcversion }}` | Commit ${{ env.commit_id }} [![download](https://img.shields.io/github/downloads/LuminolMC/${{ env.project_id }}/${{ env.tag }}/total?color=red&style=flat-square)](https://github.com/LuminolMC/${{ env.project_id }}/releases/download/${{ env.tag }}/${{ env.jar }})
-            This release is automatically compiled by GitHub Actions
-            ### Branch Info
+            📦 版本：`${{ env.mcversion }}` | 提交 ${{ env.commit_id }}
+            本 Release 由 GitHub Actions 自动构建
+            ### 分支信息
             > ${{ github.ref_name }}
-            ### Commit Message
+            ### 提交信息
             ${{ env.commit_msg }}
           artifacts: ${{ env.jar_dir }}
           generateReleaseNotes: true
@@ -133,20 +133,20 @@ jobs:
           makeLatest: ${{ env.make_latest }}
           token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Create Release - With Comment
+      - name: 创建 Release（含附加说明）
         if: env.flag_comment == 'true'
         uses: ncipollo/release-action@v1
         with:
           tag: ${{ env.tag }}
           name: ${{ env.project_id_b }} ${{ env.mcversion }} - ${{ env.commit_id }}${{ env.release_count }}
           body: |
-            📦Version: `${{ env.mcversion }}` | Commit ${{ env.commit_id }} [![download](https://img.shields.io/github/downloads/LuminolMC/${{ env.project_id }}/${{ env.tag }}/total?color=red&style=flat-square)](https://github.com/LuminolMC/${{ env.project_id }}/releases/download/${{ env.tag }}/${{ env.jar }})
-            This release is automatically compiled by GitHub Actions
-            ### Comments
+            📦 版本：`${{ env.mcversion }}` | 提交 ${{ env.commit_id }}
+            本 Release 由 GitHub Actions 自动构建
+            ### 额外说明
             > ${{ inputs.comments }}
-            ### Branch Info
+            ### 分支信息
             > ${{ github.ref_name }}
-            ### Commit Message
+            ### 提交信息
             ${{ env.commit_msg }}
           artifacts: ${{ env.jar_dir }}
           generateReleaseNotes: true

@@ -1,12 +1,12 @@
-# To get started with Dependabot version updates, you'll need to specify which
-# package ecosystems to update and where the package manifests are located.
-# Please see the documentation for all configuration options:
+# 使用 Dependabot 进行依赖版本更新的基础配置
+# 你需要指定要更新的包生态系统，以及对应的清单文件所在位置
+# 所有可用配置选项请参考官方文档：
 # https://docs.github.com/code-security/dependabot/dependabot-version-updates/configuration-options-for-the-dependabot.yml-file
 
 version: 2
 updates:
-  # Enable version updates for github actions
-  - package-ecosystem: "github-actions" # See documentation for possible values
-    directory: "/" # Location of package manifests
+  # 启用 GitHub Actions 依赖版本自动更新
+  - package-ecosystem: "github-actions"   # 依赖生态系统类型
+    directory: "/"                         # 工作流文件所在目录
     schedule:
-      interval: "weekly"
+      interval: "weekly"                   # 每周检查一次更新
