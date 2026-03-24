@@ -39,7 +39,7 @@ jobs:
           java-version: 21
 
       - name: 初始化 Gradle 环境
-        uses: gradle/actions/setup-gradle@v5
+        uses: gradle/actions/setup-gradle@v6
 
       - name: 授予 gradlew 执行权限
         run: chmod +x gradlew
